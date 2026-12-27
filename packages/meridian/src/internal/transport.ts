@@ -27,6 +27,9 @@ export interface TransportConfig {
 
   /** The X-Client-Info value; set by the server and admin clients only. A caller's `headers` may replace it. */
   clientInfo?: string
+
+  /** Hands on a refusal's `details`; set by the admin client only. */
+  errorDetails?: boolean
 }
 
 export interface Call {
@@ -202,7 +205,12 @@ export function createTransport(config: TransportConfig): Transport {
       clearTimeout(timer)
 
       if (response.ok) return { kind: 'response', opened: { response, release, abort: () => controller.abort() } }
-      const error = await errorFromResponse(response, () => call.signal?.aborted === true || controller.signal.aborted)
+
+      const error = await errorFromResponse(
+        response,
+        () => call.signal?.aborted === true || controller.signal.aborted,
+        config.errorDetails
+      )
 
       release()
       const retryAfter = response.headers.get('retry-after')
@@ -271,7 +279,7 @@ export function createTransport(config: TransportConfig): Transport {
       if (outcome.kind === 'error') return fail(outcome.error)
       const { response, release } = outcome.opened
 
-      // [1] No content: null for a DELETE, which expects it; a failure for every other call
+      // [1] No content: null for a DELETE, which may have nothing to say; a failure for every other call
       if (response.status === 204) {
         release()
 
@@ -315,7 +323,7 @@ export function createTransport(config: TransportConfig): Transport {
         return fail(own ? { ...error, requestId: own } : error)
       }
 
-      return ok((call.method === 'DELETE' ? null : data) as T)
+      return ok(data as T)
     },
 
     async open(call: Call): Promise<Result<Opened>> {

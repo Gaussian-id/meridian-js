@@ -1,5 +1,20 @@
 # @gaussian-id/meridian-nuxt
 
+## 0.5.0
+
+### Minor Changes
+
+- Admin client, for the staff of whoever runs the engine: `providers` (`list`, `switch`, `setKey`, `removeKey`, `add`, `change`, `delete`), `providerModels` (`get`, `refresh`, `publish`) and `catalogueImport` (`status`, `preview`, `run`). Every change names the person it is made for (`x-acting-person-id` and `x-acting-person-name`), and these replies keep their costs (OP. STERNUM).
+
+### Patch Changes
+
+- Updated dependencies
+  - @gaussian-id/meridian@0.5.0
+
+### Why minor, not patch
+
+The version follows `@gaussian-id/meridian`, whose 0.5.0 adds public API. All four packages share one version (changesets `fixed` group).
+
 ## 0.4.0
 
 ### Minor Changes

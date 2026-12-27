@@ -1,27 +1,10 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Meridian Admin API",
+    "title": "BJOO Gateway Admin API",
     "version": "2.0.0-alpha.0"
   },
   "paths": {
-    "/openapi.json": {
-      "get": {
-        "summary": "`GET /openapi.json`: the admin document, generated from this same router.",
-        "operationId": "admin_openapi_document",
-        "responses": {
-          "200": {
-            "description": "Admin OpenAPI document",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          }
-        },
-        "security": []
-      }
-    },
     "/v1/admin/audit": {
       "get": {
         "summary": "`GET /v1/admin/audit?limit=`: the newest audit events, newest first.",
@@ -57,6 +40,108 @@
             "$ref": "#/components/responses/Error"
           }
         }
+      }
+    },
+    "/v1/admin/catalogue/import": {
+      "get": {
+        "summary": "The active catalogue version, and when each provider's list was last imported.",
+        "operationId": "catalogue_import_state",
+        "responses": {
+          "200": {
+            "description": "The last imports",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueImports"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          },
+          {
+            "IntegratorKey": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Read the chat models Cerebras and `DeepInfra` list in public now, and say what they change about\nthe catalogue. With `expected`, taken from such an answer, that change is published as one new\nversion, or nothing is: `conflict` has the reason `catalogue_changed` when another version is\nactive by now, `lists_changed` when a list, or a default model that the import keeps, is not what\nit was, `many_ended` when `ended_to_confirm` is a number and `expected.ended` is not that number,\n`default_model` when a Project chose a model that goes in this very moment, and `no_catalogue`\nbefore the first version. With or without `expected`, `model_referenced` names the models that\nwould go while a fallback or the effort map still names them. An import that changes nothing\npublishes nothing. Nothing changes for a provider whose list could not be read.",
+        "operationId": "catalogue_import",
+        "parameters": [
+          {
+            "name": "x-acting-person-id",
+            "in": "header",
+            "description": "The id of the person an integrator acts for: the integrator's own claim, which is not checked. The audit log keeps it beside the integrator's id. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-name",
+            "in": "header",
+            "description": "That person's name, percent-encoded UTF-8, on the integrator's word as well. It is shown on the provider and is not in the audit log. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportCatalogue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What changed, or would change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueImport"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another catalogue version is active, the import would not be the expected one or ends many routes unconfirmed, or a model would go that a Project, a fallback or the effort map needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedEnvelope"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          },
+          {
+            "IntegratorKey": []
+          }
+        ]
       }
     },
     "/v1/admin/integrators": {
@@ -143,6 +228,44 @@
         }
       }
     },
+    "/v1/admin/integrators/{id}/manages-providers": {
+      "put": {
+        "summary": "Lets an integrator manage the installation's providers, or stops it (V-23). Only a person can: an\nintegrator never gives the right to itself or to another.",
+        "operationId": "integrators_manages_providers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "integrator identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManagesProviders"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/admin/me": {
       "get": {
         "summary": "`GET /v1/admin/me`: `{superadmin: true}`; anyone else never gets here.",
@@ -155,6 +278,28 @@
                 "schema": {
                   "$ref": "#/components/schemas/SuperadminBody"
                 }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/admin/openapi.json": {
+      "get": {
+        "summary": "`GET /v1/admin/openapi.json`: the admin document, generated from this same router.",
+        "operationId": "admin_openapi_document",
+        "responses": {
+          "200": {
+            "description": "Admin OpenAPI document",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -619,6 +764,780 @@
         }
       }
     },
+    "/v1/admin/provider-settings": {
+      "get": {
+        "summary": "The settings that go for every provider.",
+        "operationId": "provider_settings_get",
+        "responses": {
+          "200": {
+            "description": "The settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSettings"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          },
+          {
+            "IntegratorKey": []
+          }
+        ]
+      },
+      "patch": {
+        "summary": "Let organisations store provider keys of their own, or stop it. It stops only while none is\nstored: otherwise it is `customer_keys_stored`, with how many organisations have one, so nobody\nis moved to the installation's keys without noticing (V-35).",
+        "operationId": "provider_settings_change",
+        "parameters": [
+          {
+            "name": "x-acting-person-id",
+            "in": "header",
+            "description": "The id of the person an integrator acts for: the integrator's own claim, which is not checked. The audit log keeps it beside the integrator's id. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-name",
+            "in": "header",
+            "description": "That person's name, percent-encoded UTF-8, on the integrator's word as well. It is shown on the provider and is not in the audit log. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSettings"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Organisations still have keys stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedEnvelope"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          },
+          {
+            "IntegratorKey": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/providers": {
+      "get": {
+        "summary": "Every provider the engine ships and every added one, with its state. Never a key, only its last\nfour characters.",
+        "operationId": "providers_list",
+        "responses": {
+          "200": {
+            "description": "The providers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvidersBody"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          },
+          {
+            "IntegratorKey": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Add a provider the engine does not ship, switched on, after its address was checked and it\nanswered, with its key when it has one. A name that is taken, by an added provider or one the\nengine ships, is `conflict` with the reason `name_taken`.",
+        "operationId": "providers_add",
+        "parameters": [
+          {
+            "name": "x-acting-person-id",
+            "in": "header",
+            "description": "The id of the person an integrator acts for: the integrator's own claim, which is not checked. The audit log keeps it beside the integrator's id. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-name",
+            "in": "header",
+            "description": "That person's name, percent-encoded UTF-8, on the integrator's word as well. It is shown on the provider and is not in the audit log. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewProvider"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The provider is added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedProvider"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The name is taken, or the provider could not be asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedEnvelope"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          },
+          {
+            "IntegratorKey": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/providers/{provider}": {
+      "put": {
+        "summary": "Replace what is said about an added provider: its name, its address and its language, always with\nits key, because the stored one goes to no other address (V-05). Without a key it is\n`invalid_request` while one is stored. A provider the engine ships is `not_found`: its address\ncannot be changed.",
+        "operationId": "providers_change",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "provider identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-id",
+            "in": "header",
+            "description": "The id of the person an integrator acts for: the integrator's own claim, which is not checked. The audit log keeps it beside the integrator's id. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-name",
+            "in": "header",
+            "description": "That person's name, percent-encoded UTF-8, on the integrator's word as well. It is shown on the provider and is not in the audit log. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AboutProvider"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The provider is changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedProvider"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          },
+          {
+            "IntegratorKey": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Delete an added provider with its key. It is `conflict`, naming the models, while some of them are\npublished.",
+        "operationId": "providers_delete",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "provider identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-id",
+            "in": "header",
+            "description": "The id of the person an integrator acts for: the integrator's own claim, which is not checked. The audit log keeps it beside the integrator's id. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-name",
+            "in": "header",
+            "description": "That person's name, percent-encoded UTF-8, on the integrator's word as well. It is shown on the provider and is not in the audit log. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The provider is gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderChange"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Some of its models are published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedEnvelope"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          },
+          {
+            "IntegratorKey": []
+          }
+        ]
+      },
+      "patch": {
+        "summary": "Switch a provider on or off; its key stays. `?dry_run=true` changes nothing and says which\nmodels would stop.",
+        "operationId": "providers_switch",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "provider identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "description": "Only say what would happen",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "x-acting-person-id",
+            "in": "header",
+            "description": "The id of the person an integrator acts for: the integrator's own claim, which is not checked. The audit log keeps it beside the integrator's id. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-name",
+            "in": "header",
+            "description": "That person's name, percent-encoded UTF-8, on the integrator's word as well. It is shown on the provider and is not in the audit log. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchProvider"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The switch, and the models that stop",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwitchedProvider"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          },
+          {
+            "IntegratorKey": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/providers/{provider}/key": {
+      "put": {
+        "summary": "Replace a provider's key after the provider has been asked about it. A key it refuses is\n`provider_key_rejected` and the old one stays in use. A provider that cannot be asked is\n`provider_key_not_verified`, unless the call says `save_unverified`. The first key switches a\nprovider the engine ships on. When the provider is moved while its key is tested, the key is not\nsaved: `conflict`, reason `provider_changed`.",
+        "operationId": "providers_set_key",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "provider identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-id",
+            "in": "header",
+            "description": "The id of the person an integrator acts for: the integrator's own claim, which is not checked. The audit log keeps it beside the integrator's id. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-name",
+            "in": "header",
+            "description": "That person's name, percent-encoded UTF-8, on the integrator's word as well. It is shown on the provider and is not in the audit log. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProviderKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The key is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedProvider"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The provider could not be asked, or was changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedEnvelope"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          },
+          {
+            "IntegratorKey": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Remove a provider's key. The provider and its switch stay.",
+        "operationId": "providers_remove_key",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "provider identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-id",
+            "in": "header",
+            "description": "The id of the person an integrator acts for: the integrator's own claim, which is not checked. The audit log keeps it beside the integrator's id. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-name",
+            "in": "header",
+            "description": "That person's name, percent-encoded UTF-8, on the integrator's word as well. It is shown on the provider and is not in the audit log. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The key is gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderChange"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          },
+          {
+            "IntegratorKey": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/providers/{provider}/models": {
+      "get": {
+        "summary": "What an added provider offers and what is published of it. `published` can be sent back as the\nnext set.",
+        "operationId": "provider_models_list",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "provider identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stored list, and what is published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderModels"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          },
+          {
+            "IntegratorKey": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Publish the full set of an added provider's models: new ones are added, changed ones corrected and\nmissing ones withdrawn, in one new catalogue version, or nothing. A set that changes nothing\npublishes nothing and answers with empty lists. `?dry_run=true` only says what would change. Two\nrefusals are found only when it is published, both a `conflict`: a Project has a withdrawn model as\nits default (`default_model`), or another provider served a new name before (`model_taken`).",
+        "operationId": "provider_models_publish",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "provider identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "description": "Only say what would happen",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "x-acting-person-id",
+            "in": "header",
+            "description": "The id of the person an integrator acts for: the integrator's own claim, which is not checked. The audit log keeps it beside the integrator's id. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-name",
+            "in": "header",
+            "description": "That person's name, percent-encoded UTF-8, on the integrator's word as well. It is shown on the provider and is not in the audit log. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishModels"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelsChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A model that cannot be published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another catalogue version is active, a name is taken, or a Project would lose its default model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedEnvelope"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          },
+          {
+            "IntegratorKey": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/providers/{provider}/models/refresh": {
+      "post": {
+        "summary": "Ask an added provider for its models and keep its answer: only a model it lists can be published.\nThe list is whole, or it is refused and the stored one stays as it was: `provider_key_rejected`,\nor `provider_key_not_verified` with the reason `not_reached`, `no_list`, `list_too_large`,\n`list_too_slow` or `listing_refused`, when the key may not list models but may still chat.\n`conflict` with the reason `restart_needed` means that the database was restored to an older\nstate than this server serves with: only a restart helps.",
+        "operationId": "provider_models_refresh",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "provider identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-id",
+            "in": "header",
+            "description": "The id of the person an integrator acts for: the integrator's own claim, which is not checked. The audit log keeps it beside the integrator's id. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-acting-person-name",
+            "in": "header",
+            "description": "That person's name, percent-encoded UTF-8, on the integrator's word as well. It is shown on the provider and is not in the audit log. Required from an integrator, refused from a signed-in person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the provider listed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListedModels"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is no list to keep, or the provider was changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedEnvelope"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "AdminBearer": []
+          },
+          {
+            "IntegratorKey": []
+          }
+        ]
+      }
+    },
     "/v1/admin/usage-outbox/parked": {
       "get": {
         "summary": "`GET /v1/admin/usage-outbox/parked`: metadata for parked exports, oldest first.",
@@ -947,7 +1866,7 @@
     },
     "/v1/byok/providers": {
       "get": {
-        "summary": "The BYOK providers this server serves, in the order a console lists them (OP. SIGIL D-13):\nGemini and OpenRouter always, every other direct provider once its switch is on.",
+        "summary": "The BYOK providers this server serves, in the order a console lists them (OP. SIGIL D-13):\nevery provider that is switched on.",
         "operationId": "byok_providers",
         "responses": {
           "200": {
@@ -1556,6 +2475,7 @@
       },
       "post": {
         "summary": "`POST /v1/orgs`: a new organisation (201), or integrator reference replay (200).",
+        "description": "Integrators and platform administrators only; anyone else is refused `permission_denied`.",
         "operationId": "orgs_create",
         "requestBody": {
           "content": {
@@ -3239,6 +4159,44 @@
   },
   "components": {
     "schemas": {
+      "AboutProvider": {
+        "type": "object",
+        "description": "What is said about a provider the engine does not ship.",
+        "required": [
+          "display_name",
+          "base_url",
+          "api_format"
+        ],
+        "properties": {
+          "api_format": {
+            "$ref": "#/components/schemas/Format",
+            "description": "The language it speaks."
+          },
+          "base_url": {
+            "type": "string",
+            "description": "The root of its API, a public address such as `https://models.example.com/v1`. Plain `http`\nonly without a key.",
+            "maxLength": 2048
+          },
+          "display_name": {
+            "type": "string",
+            "description": "The name people know it by.",
+            "maxLength": 120,
+            "minLength": 1
+          },
+          "key": {
+            "type": "string",
+            "description": "Its key. Absent when it needs none.",
+            "maxLength": 4096,
+            "minLength": 8,
+            "pattern": "^[!-~]{8,4096}$"
+          },
+          "save_unverified": {
+            "type": "boolean",
+            "description": "Whether to save it when the provider cannot be reached; `false` when absent."
+          }
+        },
+        "additionalProperties": false
+      },
       "AccountStatusName": {
         "type": "string",
         "description": "A user's status on the wire.",
@@ -3246,6 +4204,21 @@
           "active",
           "suspended"
         ]
+      },
+      "AddedProviderBody": {
+        "type": "object",
+        "required": [
+          "base_url",
+          "api_format"
+        ],
+        "properties": {
+          "api_format": {
+            "$ref": "#/components/schemas/Format"
+          },
+          "base_url": {
+            "type": "string"
+          }
+        }
       },
       "AdvanceOnboarding": {
         "type": "object",
@@ -3268,6 +4241,7 @@
           "actor_email",
           "actor_kind",
           "actor_id",
+          "on_behalf_of",
           "action",
           "target_type",
           "target_id",
@@ -3295,6 +4269,13 @@
           },
           "id": {
             "type": "string"
+          },
+          "on_behalf_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the person an integrator acted for: the integrator's own claim, which is not\nchecked. `null` when it named none."
           },
           "reason": {
             "type": [
@@ -3402,6 +4383,151 @@
           }
         }
       },
+      "CatalogueImport": {
+        "type": "object",
+        "description": "What an import changed, or would change.",
+        "required": [
+          "published",
+          "catalogue_version",
+          "live",
+          "fingerprint",
+          "ended_to_confirm",
+          "providers",
+          "added",
+          "joined",
+          "repriced",
+          "shortened",
+          "left",
+          "withdrawn",
+          "kept",
+          "differing",
+          "skipped"
+        ],
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewRoute"
+            },
+            "description": "The routes of new models. A model that two providers list has two."
+          },
+          "catalogue_version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The new version. The active one, when nothing was published.",
+            "minimum": 0
+          },
+          "differing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DifferingRoute"
+            },
+            "description": "The routes whose limits or capabilities the provider lists differently. They stay as they\nare."
+          },
+          "ended_to_confirm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many routes end at the providers that lose more than a quarter of theirs. Send it back as\n`expected.ended` to import it all the same. `null` when no provider loses that many.",
+            "minimum": 0
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "What to send back to import exactly this."
+          },
+          "joined": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JoinedRoute"
+            },
+            "description": "The routes added to models we offer already."
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EndedRoute"
+            },
+            "description": "The routes that ended, but stay because their model is a Project's default."
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EndedRoute"
+            },
+            "description": "The routes that leave a model that another provider still serves."
+          },
+          "live": {
+            "type": "boolean",
+            "description": "Whether this server serves with it already. `false`: it is published, and will be live when\nthe catalogue is next loaded."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListRead"
+            },
+            "description": "The lists that were read, or why they were not. Nothing changes for a provider without one."
+          },
+          "published": {
+            "type": "boolean",
+            "description": "Whether a new catalogue version was written."
+          },
+          "repriced": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepricedRoute"
+            },
+            "description": "The routes whose cost changes."
+          },
+          "shortened": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShortenedRoute"
+            },
+            "description": "The routes whose longest reply comes down to what the provider accepts."
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedModel"
+            },
+            "description": "The listed models that are not offered, and why."
+          },
+          "withdrawn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EndedRoute"
+            },
+            "description": "The routes whose model goes with them."
+          }
+        }
+      },
+      "CatalogueImports": {
+        "type": "object",
+        "description": "The active catalogue version, and when each provider's list last became part of one.",
+        "required": [
+          "catalogue_version",
+          "providers"
+        ],
+        "properties": {
+          "catalogue_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`null` before the first version, when nothing can be imported.",
+            "minimum": 0
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LastImport"
+            },
+            "description": "Every provider whose list an import reads."
+          }
+        }
+      },
       "CatalogueModelBody": {
         "type": "object",
         "description": "A model of the active catalogue, as a customer sees it.",
@@ -3413,6 +4539,10 @@
           "max_output_tokens"
         ],
         "properties": {
+          "added_provider": {
+            "type": "boolean",
+            "description": "`true` for a model of a provider this installation added itself; absent otherwise."
+          },
           "capabilities": {
             "$ref": "#/components/schemas/ModelCapabilities"
           },
@@ -3448,6 +4578,20 @@
             "description": "The role to give: `owner`, `admin` or `developer`."
           }
         }
+      },
+      "ChangeSettings": {
+        "type": "object",
+        "description": "`PATCH /v1/admin/provider-settings`.",
+        "required": [
+          "customer_keys"
+        ],
+        "properties": {
+          "customer_keys": {
+            "type": "boolean",
+            "description": "Whether organisations may store provider keys of their own."
+          }
+        },
+        "additionalProperties": false
       },
       "ControlBody": {
         "type": "object",
@@ -3593,6 +4737,61 @@
           "verified",
           "not_verified"
         ]
+      },
+      "Details": {
+        "type": "object",
+        "description": "What stands in the way of a change. Only what applies is there.",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The models it is about."
+          },
+          "organisations": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many organisations still have a provider key of their own.",
+            "minimum": 0
+          },
+          "projects": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many Projects have one of the models as their default.",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "description": "The rule, where the code stands for several: `catalogue_changed`, `default_model`,\n`duplicate_model`, `invalid_limits`, `invalid_model_id`, `list_too_large`, `list_too_slow`,\n`listing_refused`, `lists_changed`, `many_ended`, `model_not_listed`, `model_referenced`,\n`model_taken`, `models_published`, `name_taken`, `no_catalogue`, `no_list`, `not_reached`,\n`provider_changed` or `restart_needed`."
+          }
+        }
+      },
+      "DifferingRoute": {
+        "type": "object",
+        "description": "A route whose limits or capabilities its provider lists differently.",
+        "required": [
+          "model",
+          "provider",
+          "ours",
+          "listed"
+        ],
+        "properties": {
+          "listed": {
+            "$ref": "#/components/schemas/ListedFacts",
+            "description": "What the provider lists."
+          },
+          "model": {
+            "type": "string"
+          },
+          "ours": {
+            "$ref": "#/components/schemas/RouteFacts",
+            "description": "What the catalogue has, and keeps."
+          },
+          "provider": {
+            "type": "string"
+          }
+        }
       },
       "DirectoryItem": {
         "type": "object",
@@ -3748,6 +4947,30 @@
           }
         }
       },
+      "EndedRoute": {
+        "type": "object",
+        "description": "A route its provider retired or doesn't list any more.",
+        "required": [
+          "model",
+          "provider",
+          "retired_at"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "retired_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the provider retired it, RFC 3339 UTC; `null` when it doesn't say."
+          }
+        }
+      },
       "EndpointCheckResult": {
         "type": "object",
         "required": [
@@ -3784,6 +5007,7 @@
           "enabled",
           "status",
           "key_hint",
+          "key_unreadable",
           "created_at",
           "updated_at",
           "last_checked_at",
@@ -3821,6 +5045,10 @@
               "null"
             ],
             "description": "The last four characters of the key; null when the endpoint has none."
+          },
+          "key_unreadable": {
+            "type": "boolean",
+            "description": "Whether the stored key does not open any more: the endpoint is not called until its key is\nsent again."
           },
           "last_checked_at": {
             "type": [
@@ -3907,7 +5135,10 @@
               "conflict",
               "provider_key_rejected",
               "endpoint_address_refused",
-              "limit_reached"
+              "limit_reached",
+              "provider_key_not_verified",
+              "customer_keys_stored",
+              "sign_in_too_old"
             ]
           },
           "message": {
@@ -3940,6 +5171,35 @@
           }
         }
       },
+      "ExpectedImport": {
+        "type": "object",
+        "description": "The import a person was shown. When it would not be the same one now, nothing is published.",
+        "required": [
+          "catalogue_version",
+          "fingerprint"
+        ],
+        "properties": {
+          "catalogue_version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The catalogue version it was made from.",
+            "minimum": 0
+          },
+          "ended": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Its `ended_to_confirm`, when that was a number: so many routes really are to end.",
+            "minimum": 0
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "Its fingerprint."
+          }
+        },
+        "additionalProperties": false
+      },
       "Format": {
         "type": "string",
         "description": "The wire protocol of an endpoint.",
@@ -3947,6 +5207,24 @@
           "openai",
           "anthropic"
         ]
+      },
+      "ImportCatalogue": {
+        "type": "object",
+        "description": "`POST /v1/admin/catalogue/import`: look at what an import would change, or import it.",
+        "properties": {
+          "expected": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExpectedImport",
+                "description": "What was looked at. Without it nothing is published."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "IntegratorBody": {
         "type": "object",
@@ -3958,7 +5236,8 @@
           "created_at",
           "expires_at",
           "last_used_at",
-          "active"
+          "active",
+          "manages_providers"
         ],
         "properties": {
           "active": {
@@ -3985,6 +5264,10 @@
               "null"
             ],
             "description": "RFC 3339, UTC; `null` until the credential is first used."
+          },
+          "manages_providers": {
+            "type": "boolean",
+            "description": "Whether it may manage the installation's providers."
           },
           "name": {
             "type": "string"
@@ -5032,6 +6315,29 @@
           }
         }
       },
+      "JoinedRoute": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/NewRoute"
+          },
+          {
+            "type": "object",
+            "required": [
+              "served_by"
+            ],
+            "properties": {
+              "served_by": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ServingProvider"
+                },
+                "description": "Who served the model before the import, in the catalogue's order."
+              }
+            }
+          }
+        ],
+        "description": "A route to a model we offer already."
+      },
       "KeyBody": {
         "type": "object",
         "description": "A key as listed: never the secret, never the hash.",
@@ -5107,6 +6413,26 @@
           }
         }
       },
+      "LastImport": {
+        "type": "object",
+        "description": "The last import that read a provider's list and published a version.",
+        "required": [
+          "provider",
+          "last_import_at"
+        ],
+        "properties": {
+          "last_import_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RFC 3339 UTC; `null` when there was none."
+          },
+          "provider": {
+            "type": "string"
+          }
+        }
+      },
       "Lifecycle": {
         "type": "string",
         "enum": [
@@ -5115,6 +6441,107 @@
           "removed",
           "unknown"
         ]
+      },
+      "ListFault": {
+        "type": "string",
+        "description": "Why a provider's list was not read.",
+        "enum": [
+          "not_reached",
+          "too_slow",
+          "no_list",
+          "list_too_large"
+        ]
+      },
+      "ListRead": {
+        "type": "object",
+        "description": "What came of reading a provider's list.",
+        "required": [
+          "provider",
+          "read_at",
+          "models",
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ListFault",
+                "description": "Why it was not read; `null` when it was."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "models": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many text-generation models it has that have not retired; `null` when it was not read.",
+            "minimum": 0
+          },
+          "provider": {
+            "type": "string"
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was read, RFC 3339 UTC; `null` when it was not."
+          }
+        }
+      },
+      "ListedFacts": {
+        "type": "object",
+        "description": "What a provider's list says of a route.",
+        "required": [
+          "context_tokens",
+          "max_output_tokens",
+          "capabilities"
+        ],
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/ModelCapabilities"
+          },
+          "context_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The context window, in tokens.",
+            "minimum": 0
+          },
+          "max_output_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The longest reply, in tokens; `null` when the list doesn't say.",
+            "minimum": 0
+          }
+        }
+      },
+      "ListedModels": {
+        "type": "object",
+        "description": "The names a provider listed.",
+        "required": [
+          "listed",
+          "read_at"
+        ],
+        "properties": {
+          "listed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "In the provider's order."
+          },
+          "read_at": {
+            "type": "string",
+            "description": "When it was asked, RFC 3339 UTC."
+          }
+        }
       },
       "LogPage": {
         "type": "object",
@@ -5247,6 +6674,19 @@
             "minimum": 0
           }
         }
+      },
+      "ManagesProviders": {
+        "type": "object",
+        "description": "`PUT /v1/admin/integrators/{id}/manages-providers`: give the right, or take it away.",
+        "required": [
+          "allowed"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       },
       "MeBody": {
         "type": "object",
@@ -5384,7 +6824,8 @@
           "vision": {
             "type": "boolean"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "ModelPerformance": {
         "type": "object",
@@ -5426,6 +6867,202 @@
             "format": "int64",
             "description": "Tokens used; `null` when any count is unknown.",
             "minimum": 0
+          }
+        }
+      },
+      "ModelPrices": {
+        "type": "object",
+        "description": "What a model costs us, as it was sent and in US dollars. The dollars are exact.",
+        "required": [
+          "id",
+          "input_micro_usd_per_million_tokens",
+          "input_usd_per_million_tokens",
+          "output_micro_usd_per_million_tokens",
+          "output_usd_per_million_tokens",
+          "cached_input_micro_usd_per_million_tokens",
+          "cached_input_usd_per_million_tokens"
+        ],
+        "properties": {
+          "cached_input_micro_usd_per_million_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In millionths of a US dollar; `null` when cached prompt tokens cost as much as the others.",
+            "minimum": 0
+          },
+          "cached_input_usd_per_million_tokens": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Such as `0.075`; `null` when cached prompt tokens cost as much as the others."
+          },
+          "id": {
+            "type": "string"
+          },
+          "input_micro_usd_per_million_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In millionths of a US dollar.",
+            "minimum": 0
+          },
+          "input_usd_per_million_tokens": {
+            "type": "string",
+            "description": "Such as `0.15`."
+          },
+          "output_micro_usd_per_million_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In millionths of a US dollar.",
+            "minimum": 0
+          },
+          "output_usd_per_million_tokens": {
+            "type": "string",
+            "description": "Such as `0.60`."
+          }
+        }
+      },
+      "ModelsChange": {
+        "type": "object",
+        "description": "What publishing changed, or would change.",
+        "required": [
+          "catalogue_version",
+          "live",
+          "added",
+          "corrected",
+          "withdrawn",
+          "prices"
+        ],
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The models that were not published before."
+          },
+          "catalogue_version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The catalogue version with the change. The one that was active, when nothing was published.",
+            "minimum": 0
+          },
+          "corrected": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The models that differ from what was published."
+          },
+          "live": {
+            "type": "boolean",
+            "description": "Whether this server serves with it already. `false`: it is published, and will be live when\nthe catalogue is next loaded."
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelPrices"
+            },
+            "description": "What the added and the corrected models cost us, for a person to check the unit."
+          },
+          "withdrawn": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The models that are not published any more."
+          }
+        }
+      },
+      "NewProvider": {
+        "type": "object",
+        "description": "`POST /v1/admin/providers`: a provider the engine does not ship, and the name it is called by.",
+        "required": [
+          "id",
+          "display_name",
+          "base_url",
+          "api_format"
+        ],
+        "properties": {
+          "api_format": {
+            "$ref": "#/components/schemas/Format",
+            "description": "The language it speaks."
+          },
+          "base_url": {
+            "type": "string",
+            "description": "The root of its API, a public address such as `https://models.example.com/v1`. Plain `http`\nonly without a key.",
+            "maxLength": 2048
+          },
+          "display_name": {
+            "type": "string",
+            "description": "The name people know it by.",
+            "maxLength": 120,
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "description": "The provider's id in the catalogue, the logs and every call here.",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+          },
+          "key": {
+            "type": "string",
+            "description": "Its key. Absent when it needs none.",
+            "maxLength": 4096,
+            "minLength": 8,
+            "pattern": "^[!-~]{8,4096}$"
+          },
+          "save_unverified": {
+            "type": "boolean",
+            "description": "Whether to save it when the provider cannot be reached; `false` when absent."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewRoute": {
+        "type": "object",
+        "description": "A route to a model, as its provider lists it.",
+        "required": [
+          "model",
+          "provider",
+          "upstream_model",
+          "context_tokens",
+          "max_output_tokens",
+          "capabilities",
+          "cost"
+        ],
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/ModelCapabilities"
+          },
+          "context_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The context window, in tokens.",
+            "minimum": 0
+          },
+          "cost": {
+            "$ref": "#/components/schemas/RouteCost"
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The longest reply, in tokens.",
+            "minimum": 0
+          },
+          "model": {
+            "type": "string",
+            "description": "The name customers call the model by."
+          },
+          "provider": {
+            "type": "string"
+          },
+          "upstream_model": {
+            "type": "string",
+            "description": "The name its provider lists it under."
           }
         }
       },
@@ -6098,11 +7735,301 @@
         },
         "additionalProperties": false
       },
+      "ProviderBody": {
+        "type": "object",
+        "description": "One provider.",
+        "required": [
+          "id",
+          "display_name",
+          "added",
+          "enabled",
+          "state",
+          "key",
+          "changed_at",
+          "changed_by"
+        ],
+        "properties": {
+          "added": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AddedProviderBody",
+                "description": "Where an added provider is and what it speaks; `null` for one the engine ships."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was last changed, RFC 3339 UTC; `null` when it never was."
+          },
+          "changed_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who changed it last, by name; `null` when it never was, and for the server's own command. When\nan integrator made the change, it is the name the integrator claimed, which is not checked."
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderKeyBody",
+                "description": "Its key; `null` when it has none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string",
+            "description": "`off`, `no_key`, `key_unreadable`, `key_refused`, `working` or `not_tested`: the first that\napplies."
+          }
+        }
+      },
+      "ProviderChange": {
+        "type": "object",
+        "description": "How the stored providers stand after a change, or now when nothing was changed.",
+        "required": [
+          "revision",
+          "live"
+        ],
+        "properties": {
+          "live": {
+            "type": "boolean",
+            "description": "Whether this server serves with that revision. `false`: it is saved, and the server takes it\nup within a minute. Only when the database was restored to an older state does it not: then\nit has to be restarted."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The revision of the providers.",
+            "minimum": 0
+          }
+        }
+      },
+      "ProviderKeyBody": {
+        "type": "object",
+        "description": "What may be shown of a stored key.",
+        "required": [
+          "hint",
+          "check",
+          "saved_at",
+          "refused_at"
+        ],
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/CredentialStatus",
+            "description": "What the provider said about it when it was saved."
+          },
+          "hint": {
+            "type": "string",
+            "description": "Its last four characters."
+          },
+          "refused_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a call last found that the provider refuses it, RFC 3339 UTC; `null` when none did."
+          },
+          "saved_at": {
+            "type": "string",
+            "description": "RFC 3339 UTC."
+          }
+        }
+      },
+      "ProviderModels": {
+        "type": "object",
+        "description": "What an added provider offers and what is published of it.",
+        "required": [
+          "catalogue_version",
+          "listed",
+          "read_at",
+          "published"
+        ],
+        "properties": {
+          "catalogue_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The active catalogue version, which publishing takes; `null` before the first, when nothing\ncan be published.",
+            "minimum": 0
+          },
+          "listed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names the provider listed when it was last asked at its present address; empty when it\nhas not been."
+          },
+          "published": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishedModel"
+            },
+            "description": "Its models in that catalogue version."
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was asked, RFC 3339 UTC; `null` when it has not been."
+          }
+        }
+      },
+      "ProviderSettings": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProviderChange"
+          },
+          {
+            "type": "object",
+            "required": [
+              "customer_keys"
+            ],
+            "properties": {
+              "customer_keys": {
+                "type": "boolean",
+                "description": "Whether organisations may store provider keys of their own."
+              }
+            }
+          }
+        ],
+        "description": "The settings that go for every provider."
+      },
+      "ProvidersBody": {
+        "type": "object",
+        "description": "The installation's providers.",
+        "required": [
+          "revision",
+          "customer_keys",
+          "providers"
+        ],
+        "properties": {
+          "customer_keys": {
+            "type": "boolean",
+            "description": "Whether organisations may store provider keys of their own."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderBody"
+            },
+            "description": "Every provider the engine ships, then every added one."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The revision of the last change; 0 before the first.",
+            "minimum": 0
+          }
+        }
+      },
       "Publication": {
         "type": "string",
         "enum": [
           "published"
         ]
+      },
+      "PublishModels": {
+        "type": "object",
+        "description": "`PUT /v1/admin/providers/{provider}/models`: every model the provider offers from now on.",
+        "required": [
+          "catalogue_version",
+          "models"
+        ],
+        "properties": {
+          "catalogue_version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The catalogue version this set was made from. When another one is active by now, nothing is\npublished.",
+            "minimum": 0
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishedModel"
+            },
+            "description": "The full set: a model that is not in it is withdrawn."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PublishedModel": {
+        "type": "object",
+        "description": "One published model of an added provider, as it is read and as it is sent.",
+        "required": [
+          "id",
+          "upstream_model",
+          "context_tokens",
+          "max_output_tokens",
+          "input_micro_usd_per_million_tokens",
+          "output_micro_usd_per_million_tokens",
+          "capabilities"
+        ],
+        "properties": {
+          "cached_input_micro_usd_per_million_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What a million cached prompt tokens cost us, in millionths of a US dollar; `null` or absent\nwhen they cost as much as the others.",
+            "minimum": 0
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/ModelCapabilities"
+          },
+          "context_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The context window, in tokens.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "description": "The name customers call it by."
+          },
+          "input_micro_usd_per_million_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What a million prompt tokens cost us, in millionths of a US dollar.",
+            "minimum": 0
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The longest reply, in tokens.",
+            "minimum": 0
+          },
+          "output_micro_usd_per_million_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What a million reply tokens cost us, in millionths of a US dollar.",
+            "minimum": 0
+          },
+          "upstream_model": {
+            "type": "string",
+            "description": "The name its provider lists it under."
+          }
+        },
+        "additionalProperties": false
       },
       "PutEndpoint": {
         "type": "object",
@@ -6181,6 +8108,45 @@
         },
         "additionalProperties": false
       },
+      "RefusedBody": {
+        "type": "object",
+        "required": [
+          "message",
+          "type",
+          "code",
+          "request_id"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/Details",
+            "description": "Absent when the code says it all."
+          },
+          "message": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "RefusedEnvelope": {
+        "type": "object",
+        "description": "The error envelope with its details.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/RefusedBody"
+          }
+        }
+      },
       "RenameOrganisation": {
         "type": "object",
         "description": "`PATCH /v1/orgs/{org}`: the new name, the only field M1 changes. Any other field (`plan`,\n`status`, …) is refused, never silently ignored.",
@@ -6194,6 +8160,30 @@
           }
         },
         "additionalProperties": false
+      },
+      "RepricedRoute": {
+        "type": "object",
+        "description": "A route whose cost changes.",
+        "required": [
+          "model",
+          "provider",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/RouteCost"
+          },
+          "before": {
+            "$ref": "#/components/schemas/RouteCost"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          }
+        }
       },
       "RequeuedBody": {
         "type": "object",
@@ -6250,6 +8240,62 @@
           "admin",
           "developer"
         ]
+      },
+      "RouteCost": {
+        "type": "object",
+        "description": "What a route costs us, in millionths of a US dollar.",
+        "required": [
+          "input_micro_usd_per_million_tokens",
+          "output_micro_usd_per_million_tokens",
+          "cached_input_micro_usd_per_million_tokens"
+        ],
+        "properties": {
+          "cached_input_micro_usd_per_million_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`null` when cached prompt tokens cost as much as the others.",
+            "minimum": 0
+          },
+          "input_micro_usd_per_million_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "output_micro_usd_per_million_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "RouteFacts": {
+        "type": "object",
+        "description": "The limits and the capabilities of a route.",
+        "required": [
+          "context_tokens",
+          "max_output_tokens",
+          "capabilities"
+        ],
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/ModelCapabilities"
+          },
+          "context_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The context window, in tokens.",
+            "minimum": 0
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The longest reply, in tokens.",
+            "minimum": 0
+          }
+        }
       },
       "RoutingRecordBody": {
         "type": "object",
@@ -6321,6 +8367,26 @@
           "on"
         ]
       },
+      "SavedProvider": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProviderChange"
+          },
+          {
+            "type": "object",
+            "required": [
+              "check"
+            ],
+            "properties": {
+              "check": {
+                "$ref": "#/components/schemas/CredentialStatus",
+                "description": "`verified` when the provider answered, `not_verified` when it was saved without its answer."
+              }
+            }
+          }
+        ],
+        "description": "A provider that was tested and stored."
+      },
       "Scheme": {
         "type": "string",
         "description": "How the key is sent.",
@@ -6329,6 +8395,23 @@
           "bearer",
           "header"
         ]
+      },
+      "ServingProvider": {
+        "type": "object",
+        "description": "A provider of a model we offer.",
+        "required": [
+          "provider",
+          "added_provider"
+        ],
+        "properties": {
+          "added_provider": {
+            "type": "boolean",
+            "description": "Whether it was added with `POST /v1/admin/providers`. `false`: it is built in."
+          },
+          "provider": {
+            "type": "string"
+          }
+        }
       },
       "SetCredential": {
         "type": "object",
@@ -6363,6 +8446,88 @@
           }
         },
         "additionalProperties": false
+      },
+      "SetProviderKey": {
+        "type": "object",
+        "description": "`PUT /v1/admin/providers/{provider}/key`: a new key.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 8,
+            "pattern": "^[!-~]{8,4096}$"
+          },
+          "save_unverified": {
+            "type": "boolean",
+            "description": "Whether to save the key when the provider cannot be asked about it; `false` when absent."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ShortenedRoute": {
+        "type": "object",
+        "description": "A route that allowed a longer reply than its provider accepts.",
+        "required": [
+          "model",
+          "provider",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "after": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The longest reply the provider accepts, in tokens.",
+            "minimum": 0
+          },
+          "before": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The longest reply until now, in tokens.",
+            "minimum": 0
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          }
+        }
+      },
+      "SkipReason": {
+        "type": "string",
+        "description": "Why a listed model is not offered.",
+        "enum": [
+          "no_price",
+          "invalid_limits",
+          "invalid_name",
+          "duplicate_name",
+          "retiring"
+        ]
+      },
+      "SkippedModel": {
+        "type": "object",
+        "description": "A listed model that is not offered.",
+        "required": [
+          "provider",
+          "upstream_model",
+          "reason"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/SkipReason"
+          },
+          "upstream_model": {
+            "type": "string",
+            "description": "The name its provider lists it under."
+          }
+        }
       },
       "SourceCoverage": {
         "type": "string",
@@ -6471,6 +8636,10 @@
           "supplier_price"
         ],
         "properties": {
+          "added_provider": {
+            "type": "boolean",
+            "description": "`true` for a model of a provider this installation added itself; absent otherwise."
+          },
           "capabilities": {
             "$ref": "#/components/schemas/SupplierCapabilities"
           },
@@ -6535,6 +8704,42 @@
           "standard",
           "advanced"
         ]
+      },
+      "SwitchProvider": {
+        "type": "object",
+        "description": "`PATCH /v1/admin/providers/{provider}`: the switch.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SwitchedProvider": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProviderChange"
+          },
+          {
+            "type": "object",
+            "required": [
+              "models_stopping"
+            ],
+            "properties": {
+              "models_stopping": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The models that stop, because no other provider that is on serves them."
+              }
+            }
+          }
+        ],
+        "description": "A provider that was switched on or off, or would be."
       },
       "TimeRange": {
         "type": "object",
@@ -6744,7 +8949,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "gmi_",
-        "description": "A platform-issued integrator credential: provisioning operations only"
+        "description": "A platform-issued integrator credential: provisioning operations, and the installation's providers when a platform administrator allowed it"
       }
     }
   },

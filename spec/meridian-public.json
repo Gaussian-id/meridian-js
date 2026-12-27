@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Meridian Public API",
+    "title": "BJOO Gateway Public API",
     "version": "2.0.0-alpha.0"
   },
   "paths": {
@@ -94,6 +94,28 @@
             "ProjectKey": []
           }
         ]
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "summary": "`GET /openapi.json`: the public API's document; the admin routes are not in it.",
+        "operationId": "public_openapi_document",
+        "responses": {
+          "200": {
+            "description": "Public OpenAPI document",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       }
     },
     "/ready": {
@@ -395,8 +417,8 @@
               "string",
               "null"
             ],
-            "description": "A catalogue model id, or `meridian/auto`. Absent or `null` means `meridian/auto` (D-25).",
-            "example": "meridian/auto"
+            "description": "A catalogue model id, or `bjoo-gateway/auto`. Absent or `null` means `bjoo-gateway/auto` (D-25).",
+            "example": "bjoo-gateway/auto"
           },
           "n": {
             "type": [
@@ -723,7 +745,10 @@
               "conflict",
               "provider_key_rejected",
               "endpoint_address_refused",
-              "limit_reached"
+              "limit_reached",
+              "provider_key_not_verified",
+              "customer_keys_stored",
+              "sign_in_too_old"
             ]
           },
           "message": {
@@ -984,13 +1009,17 @@
       },
       "ModelObject": {
         "type": "object",
-        "description": "One model the key may use; `meridian/auto` first when there is something to route among.",
+        "description": "One model the key may use; `bjoo-gateway/auto` first when there is something to route among.",
         "required": [
           "id",
           "object",
           "owned_by"
         ],
         "properties": {
+          "added_provider": {
+            "type": "boolean",
+            "description": "`true` for a model of a provider this installation added itself; absent otherwise."
+          },
           "id": {
             "type": "string"
           },
@@ -999,7 +1028,7 @@
           },
           "owned_by": {
             "type": "string",
-            "description": "The provider, or `meridian` for `meridian/auto`."
+            "description": "The provider, or `bjoo-gateway` for `bjoo-gateway/auto`."
           }
         }
       },

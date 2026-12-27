@@ -1,5 +1,22 @@
 # @gaussian-id/meridian
 
+## 0.5.0
+
+### Minor Changes
+
+- Admin client, for the staff of whoever runs the engine: `providers` (`list`, `switch`, `setKey`, `removeKey`, `add`, `change`, `delete`), `providerModels` (`get`, `refresh`, `publish`) and `catalogueImport` (`status`, `preview`, `run`). Every change names the person it is made for (`x-acting-person-id` and `x-acting-person-name`), and these replies keep their costs (OP. STERNUM).
+- Admin client: `error.details` (`reason`, `models`, `organisations`, `projects`) says what stands in the way of a change. An import that is refused answers `conflict` with `details.reason`.
+- `catalogueImport.preview` says in `joined[].served_by` who serves a model now and which of them is an added provider, and in `ended_to_confirm` how many models end when a provider would lose more than a quarter of its own. `run` takes that number as `ended`; without it the import is refused with the reason `many_ended`. The reason `model_referenced` names in `details.models` the withdrawn models that the engine's own settings still use. `differing[].listed.max_output_tokens` is `null` where the provider lists no reply limit.
+- `provider_key_not_verified`, `customer_keys_stored` and `sign_in_too_old` are known codes.
+
+### Fixed
+
+- Nothing: this release only adds API.
+
+### Why minor, not patch
+
+New public API: three admin namespaces, a new error field and new error codes. Code written for 0.5.0 doesn't run on 0.4.x, so a patch was not possible.
+
 ## 0.4.0
 
 ### Minor Changes
