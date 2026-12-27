@@ -1,4 +1,4 @@
-/** The engine's 32 error codes (meridian-domain/src/error.rs). Task 9 checks this list against the spec. */
+/** The engine's 35 error codes (meridian-domain/src/error.rs). Task 9 checks this list against the spec. */
 export const ENGINE_ERROR_CODES = [
   'invalid_request',
   'invalid_api_key',
@@ -31,7 +31,10 @@ export const ENGINE_ERROR_CODES = [
   'conflict',
   'provider_key_rejected',
   'endpoint_address_refused',
-  'limit_reached'
+  'limit_reached',
+  'provider_key_not_verified',
+  'customer_keys_stored',
+  'sign_in_too_old'
 ] as const
 
 /**
@@ -74,12 +77,39 @@ export interface MeridianError {
 
   /** The response's `Retry-After`, when it was valid (delta-seconds or an HTTP date), as sent but trimmed. */
   retryAfter?: string
+
+  /** What stands in the way of a change. From the admin client only, and absent when the engine sent none. */
+  details?: ErrorDetails
+}
+
+/**
+ * The engine's `Details` of a refusal; only what applies is there. `reason` is the rule, when the code stands for
+ * several, such as `lists_changed`: the engine may name a new one at any time.
+ */
+export interface ErrorDetails {
+  reason?: string
+
+  /** The models it is about. */
+  models?: string[]
+
+  /** How many organisations still have a provider key of their own. */
+  organisations?: number
+
+  /** How many Projects have one of the models as their default. */
+  projects?: number
 }
 
 export type Result<T> = { data: T; error: null } | { data: null; error: MeridianError }
 
 export interface EngineEnvelope {
-  error: { message: string; type: string; code: string; request_id?: string; retryable?: boolean }
+  error: {
+    message: string
+    type: string
+    code: string
+    request_id?: string
+    retryable?: boolean
+    details?: ErrorDetails
+  }
 }
 
 /** HTTP status per code (meridian-domain/src/error.rs). */
@@ -92,6 +122,7 @@ export const STATUS_BY_CODE: Record<EngineErrorCode, number> = {
   key_revoked: 401,
   key_expired: 401,
   invalid_token: 401,
+  sign_in_too_old: 401,
   insufficient_credit: 402,
   project_unavailable: 403,
   organisation_unavailable: 403,
@@ -107,6 +138,8 @@ export const STATUS_BY_CODE: Record<EngineErrorCode, number> = {
   idempotency_conflict: 409,
   conflict: 409,
   limit_reached: 409,
+  provider_key_not_verified: 409,
+  customer_keys_stored: 409,
   body_too_large: 413,
   rate_limited: 429,
   hard_limit_reached: 429,
@@ -213,6 +246,21 @@ export function errorMember(value: unknown): Record<string, unknown> | typeof MA
   return isObject(error) && !hasCaseVariant(error, INSIDE_ERROR) ? error : MALFORMED
 }
 
+/** The known fields of a refusal's details, each when it has its type; undefined when none is left. */
+function readDetails(value: unknown): ErrorDetails | undefined {
+  if (!isObject(value)) return undefined
+  const { reason, models, organisations, projects } = value
+
+  const details: ErrorDetails = {
+    ...(typeof reason === 'string' ? { reason } : {}),
+    ...(Array.isArray(models) && models.every(model => typeof model === 'string') ? { models } : {}),
+    ...(typeof organisations === 'number' ? { organisations } : {}),
+    ...(typeof projects === 'number' ? { projects } : {})
+  }
+
+  return Object.keys(details).length > 0 ? details : undefined
+}
+
 /** The engine's envelope in a text: an error object with a non-empty string code and a string message; else null. */
 export function parseEnvelope(text: string): EngineEnvelope | null {
   if (!text) return null
@@ -222,10 +270,16 @@ export function parseEnvelope(text: string): EngineEnvelope | null {
   if (member === null || member === MALFORMED) return null
   if (typeof member.code !== 'string' || member.code === '' || typeof member.message !== 'string') return null
 
-  // Only the string fields (and a retryable of false) are kept
+  // Only the string fields, a retryable of false and the known details are kept
   const kept = Object.fromEntries(Object.entries(member).filter(([, value]) => typeof value === 'string'))
 
-  return { error: { ...kept, ...(member.retryable === false ? { retryable: false } : {}) } } as EngineEnvelope
+  return {
+    error: {
+      ...kept,
+      ...(member.retryable === false ? { retryable: false } : {}),
+      details: readDetails(member.details)
+    }
+  } as EngineEnvelope
 }
 
 /** What strictJson gives for text that is not JSON. */
@@ -319,7 +373,12 @@ export function errorFromEnvelope(envelope: EngineEnvelope, status?: number): Me
   }
 }
 
-export async function errorFromResponse(response: Response, aborted?: () => boolean): Promise<MeridianError> {
+/** The error of a refused call; with its `details` only when the client asks for them (the admin client does). */
+export async function errorFromResponse(
+  response: Response,
+  aborted?: () => boolean,
+  withDetails = false
+): Promise<MeridianError> {
   // [1] Read the body once, up to its cap; a body that cannot be read, or is over the cap, counts as empty
   const headerId = response.headers.get('x-request-id') ?? undefined
   let text = ''
@@ -336,7 +395,12 @@ export async function errorFromResponse(response: Response, aborted?: () => bool
 
   // [2] Meridian's own envelope
   if (envelope) {
-    const error = errorFromEnvelope(envelope, response.status)
+    const { details } = envelope.error
+
+    const error = {
+      ...errorFromEnvelope(envelope, response.status),
+      ...(withDetails && details ? { details } : {})
+    }
 
     return error.requestId || !headerId ? error : { ...error, requestId: headerId }
   }

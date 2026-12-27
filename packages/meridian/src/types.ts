@@ -2,7 +2,7 @@ import type { components, paths } from './generated/public'
 import type { MeridianError, Result } from './internal/errors'
 import type { OkBody, OkEvent, OmitKnown, RequestBody } from './internal/openapi'
 
-export type { MeridianError, MeridianErrorCode, MeridianErrorType, Result } from './internal/errors'
+export type { ErrorDetails, MeridianError, MeridianErrorCode, MeridianErrorType, Result } from './internal/errors'
 
 type ChatOperation = paths['/v1/chat/completions']['post']
 type GeneratedParams = RequestBody<ChatOperation>

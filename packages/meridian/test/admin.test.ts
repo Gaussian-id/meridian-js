@@ -10,7 +10,7 @@ import { withoutPrices, type WithoutPrices } from '../src/internal/cost-opacity'
 import type { Result } from '../src/internal/errors'
 import { describeEngine, describeFake, testEngine } from './support/engine'
 import { createFakeAdmin } from './support/fake-admin'
-import { engineError } from './support/fake-engine'
+import { engineError, envelope } from './support/fake-engine'
 
 function admin(maxRetries = 0) {
   const engine = testEngine(createFakeAdmin())
@@ -110,6 +110,9 @@ describeEngine('createAdminClient refusals', () => {
   })
 })
 
+const staff = { id: 'u1', name: 'Ada Lovelace' }
+const added = { display_name: 'Lab', base_url: 'https://llm.example.com/v1', api_format: 'openai' } as const
+
 // The IntegratorKey operations the client wraps (all but EXCLUDED_PRICE_OPERATIONS), each called once with sentinel arguments
 const calls: Record<string, (ops: AdminClient) => Promise<Result<unknown>>> = {
   'POST /v1/orgs': ops => ops.orgs.create({ name: 'n' }),
@@ -147,16 +150,36 @@ const calls: Record<string, (ops: AdminClient) => Promise<Result<unknown>>> = {
   'GET /v1/logs': ops => ops.logs.list({ project_id: 'p1' })
 }
 
+// Operations for the staff of whoever runs the engine (OP. STERNUM, item 6): what a model costs is what they look at
+const staffCalls: Record<string, (ops: AdminClient) => Promise<Result<unknown>>> = {
+  'GET /v1/admin/providers': ops => ops.providers.list(),
+  'PATCH /v1/admin/providers/{provider}': ops => ops.providers.switch('cerebras', { enabled: false }, staff),
+  'PUT /v1/admin/providers/{provider}/key': ops => ops.providers.setKey('cerebras', { key: 'test-key-0000' }, staff),
+  'DELETE /v1/admin/providers/{provider}/key': ops => ops.providers.removeKey('cerebras', staff),
+  'POST /v1/admin/providers': ops => ops.providers.add({ id: 'lab', ...added }, staff),
+  'PUT /v1/admin/providers/{provider}': ops => ops.providers.change('lab', added, staff),
+  'DELETE /v1/admin/providers/{provider}': ops => ops.providers.delete('lab', staff),
+  'GET /v1/admin/providers/{provider}/models': ops => ops.providerModels.get('lab'),
+  'POST /v1/admin/providers/{provider}/models/refresh': ops => ops.providerModels.refresh('lab', staff),
+  'PUT /v1/admin/providers/{provider}/models': ops =>
+    ops.providerModels.publish('lab', { catalogue_version: 1, models: [] }, staff),
+  'GET /v1/admin/catalogue/import': ops => ops.catalogueImport.status(),
+  'POST /v1/admin/catalogue/import': ops => ops.catalogueImport.preview(staff)
+}
+
 // D-27 / owner decision 10 Oct: the supplier-catalogue operations return only supplier prices, so the admin client
 // does not wrap them at all; the billing service reads them from the engine's admin API directly.
 const EXCLUDED_PRICE_OPERATIONS = ['GET /v1/catalogue', 'GET /v1/catalogue/{version}']
 
-// Operator reads the admin client has never wrapped (inventory, routing records, runtime, the model directory)
+// Operator calls the admin client does not wrap (inventory, routing records, runtime, the model directory, and whether
+// organisations may store provider keys)
 const UNWRAPPED_OPERATIONS = [
   'GET /v1/inventory/{provider}',
   'GET /v1/inventory/{provider}/diff',
   'GET /v1/inventory/{provider}/history',
   'GET /v1/orgs/{org}/projects/{project}/model-directory',
+  'GET /v1/admin/provider-settings',
+  'PATCH /v1/admin/provider-settings',
   'GET /v1/routing-records/{request_id}',
   'GET /v1/runtime'
 ]
@@ -200,7 +223,9 @@ describeEngine('admin operations match the pinned spec', () => {
       fetch: jsonResponder({}, sent)
     })
 
-    for (const call of Object.values(calls)) await call(ops)
+    const all = { ...calls, ...staffCalls }
+
+    for (const call of Object.values(all)) await call(ops)
 
     const wrapped = integratorOperations.filter(
       operation => !EXCLUDED_PRICE_OPERATIONS.includes(operation) && !UNWRAPPED_OPERATIONS.includes(operation)
@@ -209,14 +234,16 @@ describeEngine('admin operations match the pinned spec', () => {
     // No method hides outside the table, and each call reached the route the spec declares
     const methodCount = Object.values(ops).reduce((sum, group: object) => sum + Object.keys(group).length, 0)
 
-    expect(integratorOperations).toHaveLength(38)
+    expect(integratorOperations).toHaveLength(52)
     expect(
       [...EXCLUDED_PRICE_OPERATIONS, ...UNWRAPPED_OPERATIONS].every(operation =>
         integratorOperations.includes(operation)
       )
     ).toBe(true)
-    expect(methodCount).toBe(Object.keys(calls).length)
-    expect(Object.keys(calls).sort()).toEqual([...wrapped].sort())
+
+    // `catalogueImport.preview` and `.run` are one operation
+    expect(methodCount).toBe(Object.keys(all).length + 1)
+    expect(Object.keys(all).sort()).toEqual([...wrapped].sort())
     expect(sent.sort()).toEqual([...wrapped].sort())
   })
 
@@ -243,7 +270,7 @@ describeEngine('cost opacity (D-27)', () => {
     rows: [{ supplier_price: { input_per_million: 5 }, id: 'a', nested: { Price: 1, id: 'b' } }]
   }
 
-  it('strips every cost or price key from every admin result', async () => {
+  it('strips every cost or price key from every result but those of the staff operations', async () => {
     const engine = testEngine()
 
     const ops = createAdminClient(engine.adminUrl, engine.integratorKey, {
@@ -318,9 +345,13 @@ describeEngine('cost opacity (D-27)', () => {
 
     type Data<F> = F extends (...args: never[]) => Promise<Result<infer D>> ? D : never
 
+    type StaffGroup = 'providers' | 'providerModels' | 'catalogueImport'
+
     type Every = {
-      [G in keyof AdminClient]: { [M in keyof AdminClient[G]]: Priced<Data<AdminClient[G][M]>> }[keyof AdminClient[G]]
-    }[keyof AdminClient]
+      [G in Exclude<keyof AdminClient, StaffGroup>]: {
+        [M in keyof AdminClient[G]]: Priced<Data<AdminClient[G][M]>>
+      }[keyof AdminClient[G]]
+    }[Exclude<keyof AdminClient, StaffGroup>]
 
     // The walker finds the key in the generated type, so an empty result for the client is meaningful
     expectTypeOf<Priced<components['schemas']['LogRow']>>().toEqualTypeOf<
@@ -443,6 +474,148 @@ describeFake('self-hosted endpoints and the BYOK policy', () => {
   })
 })
 
+describeFake('the catalogue import and the providers', () => {
+  const cost = {
+    input_micro_usd_per_million_tokens: 850_000,
+    output_micro_usd_per_million_tokens: 1_200_000,
+    cached_input_micro_usd_per_million_tokens: null
+  }
+
+  const imported = {
+    published: false,
+    catalogue_version: 2026101509,
+    live: true,
+    fingerprint: 'f'.repeat(64),
+    ended_to_confirm: 41,
+    providers: [{ provider: 'deepinfra', read_at: '2026-12-26T10:00:00Z', models: 93, error: null }],
+    added: [],
+    joined: [],
+    repriced: [{ model: 'llama-3.3-70b', provider: 'deepinfra', before: cost, after: cost }],
+    shortened: [{ model: 'claude-haiku-4-5', provider: 'deepinfra', before: 200_000, after: 64_000 }],
+    left: [],
+    withdrawn: [],
+    kept: [],
+    differing: [],
+    skipped: []
+  }
+
+  it('previews with an empty body, imports what was previewed, and keeps the costs in the answer', async () => {
+    const { engine, ops } = admin()
+
+    engine.fake!.next({ json: imported }, { json: { ...imported, published: true } })
+
+    const preview = await ops.catalogueImport.preview(staff)
+
+    const run = await ops.catalogueImport.run(
+      { catalogue_version: 2026101509, fingerprint: 'f'.repeat(64), ended: preview.data!.ended_to_confirm },
+      staff
+    )
+
+    expect(preview).toEqual({ data: imported, error: null })
+    expect(run.data?.published).toBe(true)
+    expect(preview.data!.repriced[0]!.after.input_micro_usd_per_million_tokens).toBe(850_000)
+    expect(await Promise.all(engine.fake!.requests.map(request => request.json()))).toEqual([
+      {},
+      { expected: { catalogue_version: 2026101509, fingerprint: 'f'.repeat(64), ended: 41 } }
+    ])
+  })
+
+  it('types who serves a joined model now, and a provider that lists no reply limit', () => {
+    type Preview = Extract<Awaited<ReturnType<AdminClient['catalogueImport']['preview']>>, { error: null }>['data']
+
+    expectTypeOf<Preview['joined'][number]['served_by'][number]>().toEqualTypeOf<{
+      provider: string
+      added_provider: boolean
+    }>()
+    expectTypeOf<Preview['differing'][number]['listed']['max_output_tokens']>().toEqualTypeOf<number | null>()
+  })
+
+  it('names the acting person in two headers, the name percent-encoded', async () => {
+    const { engine, ops } = admin()
+
+    engine.fake!.next({ json: imported })
+    await ops.catalogueImport.preview({ id: '5f0c', name: 'Zoë 日本' })
+    const { headers } = engine.fake!.requests[0]!
+
+    expect(headers.get('x-acting-person-id')).toBe('5f0c')
+    expect(headers.get('x-acting-person-name')).toBe('Zo%C3%AB%20%E6%97%A5%E6%9C%AC')
+  })
+
+  it.each([
+    { id: '', name: 'Ada' },
+    { id: 'ü1', name: 'Ada' },
+    { id: 'u1', name: ' ' },
+    { id: 'u1', name: '\ud800' }
+  ])('refuses the acting person %j without sending anything', async person => {
+    const { engine, ops } = admin()
+
+    const { error } = await ops.catalogueImport.preview(person)
+
+    expect(error).toMatchObject({ code: 'invalid_request', type: 'client_error', retryable: false })
+    expect(engine.fake!.requests).toHaveLength(0)
+  })
+
+  it('hands on why the engine refused an import', async () => {
+    const { engine, ops } = admin()
+
+    engine.fake!.next({
+      status: 409,
+      json: {
+        error: {
+          message: 'The lists changed.',
+          type: 'invalid_request_error',
+          code: 'conflict',
+          request_id: 'req_1',
+          details: { reason: 'lists_changed', models: ['llama-3.3-70b'], organisations: 2, projects: 1, hint: 'x' }
+        }
+      }
+    })
+
+    const { error } = await ops.catalogueImport.run({ catalogue_version: 1, fingerprint: 'f' }, staff)
+
+    expect(error).toMatchObject({ code: 'conflict', status: 409 })
+    expect(error?.details).toEqual({
+      reason: 'lists_changed',
+      models: ['llama-3.3-70b'],
+      organisations: 2,
+      projects: 1
+    })
+  })
+
+  it.each([
+    'lists_changed',
+    ['lists_changed'],
+    null,
+    { reason: 7, models: ['a', 1], organisations: '2', projects: null }
+  ])('keeps a refusal whose details are %j, without them', async details => {
+    const { engine, ops } = admin()
+    const { error: refusal } = envelope('conflict')
+
+    engine.fake!.next({ status: 409, json: { error: { ...refusal, details } } })
+
+    const { error } = await ops.catalogueImport.run({ catalogue_version: 1, fingerprint: 'f' }, staff)
+
+    expect(error).toMatchObject({ code: 'conflict', status: 409 })
+    expect(error).not.toHaveProperty('details')
+  })
+
+  it('asks what a switch would do without doing it, and answers what a delete left', async () => {
+    const { engine, ops } = admin()
+
+    engine.fake!.next(
+      { json: { revision: 4, live: true, models_stopping: ['llama-3.3-70b'] } },
+      { json: { revision: 5, live: false } }
+    )
+
+    const asked = await ops.providers.switch('cerebras', { enabled: false }, staff, { dryRun: true })
+    const deleted = await ops.providers.delete('lab', staff)
+
+    expect(asked.data?.models_stopping).toEqual(['llama-3.3-70b'])
+    expect(new URL(engine.fake!.requests[0]!.url).search).toBe('?dry_run=true')
+    expect(deleted).toEqual({ data: { revision: 5, live: false }, error: null })
+  })
+})
+
 describeFake('admin path parameters', () => {
   it.each(['', '.', '..', '%2e%2E', '%2E.'])('rejects %j as a resource id without sending anything', async bad => {
     const { engine, ops } = admin()
@@ -490,6 +663,21 @@ describeFake('admin transport behaviour', () => {
     expect((await pending).error).toMatchObject({ code: 'network_error' })
     expect(engine.fake!.requests).toHaveLength(1)
   })
+
+  it.each([{ networkError: true }, engineError('service_unavailable')])(
+    'sends an import once, whatever comes back',
+    async answer => {
+      const { engine, ops } = admin(2)
+
+      engine.fake!.next(answer)
+      const pending = ops.catalogueImport.run({ catalogue_version: 1, fingerprint: 'f' }, staff)
+
+      await vi.runAllTimersAsync()
+
+      expect((await pending).error).not.toBeNull()
+      expect(engine.fake!.requests).toHaveLength(1)
+    }
+  )
 
   it.each(['service_unavailable', 'upstream_unavailable'])('does not retry a project create on %s', async code => {
     const { engine, ops } = admin(2)

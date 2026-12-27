@@ -35,6 +35,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/openapi.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /openapi.json`: the public API's document; the admin routes are not in it. */
+        get: operations["public_openapi_document"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ready": {
         parameters: {
             query?: never;
@@ -160,8 +177,8 @@ export interface components {
             /** @description At least one message. */
             messages: components["schemas"]["ChatMessage"][];
             /**
-             * @description A catalogue model id, or `meridian/auto`. Absent or `null` means `meridian/auto` (D-25).
-             * @example meridian/auto
+             * @description A catalogue model id, or `bjoo-gateway/auto`. Absent or `null` means `bjoo-gateway/auto` (D-25).
+             * @example bjoo-gateway/auto
              */
             model?: string | null;
             /**
@@ -265,7 +282,7 @@ export interface components {
         };
         ErrorBody: {
             /** @enum {string} */
-            code: "invalid_request" | "invalid_api_key" | "key_revoked" | "key_expired" | "project_unavailable" | "organisation_unavailable" | "model_not_allowed" | "byok_required" | "project_host_mismatch" | "model_not_found" | "route_not_found" | "method_not_allowed" | "capability_unsupported" | "body_too_large" | "rate_limited" | "insufficient_credit" | "hard_limit_reached" | "entitlement_missing" | "price_unavailable" | "idempotency_conflict" | "upstream_unavailable" | "upstream_error" | "deadline_exceeded" | "service_unavailable" | "internal" | "invalid_token" | "permission_denied" | "not_found" | "conflict" | "provider_key_rejected" | "endpoint_address_refused" | "limit_reached";
+            code: "invalid_request" | "invalid_api_key" | "key_revoked" | "key_expired" | "project_unavailable" | "organisation_unavailable" | "model_not_allowed" | "byok_required" | "project_host_mismatch" | "model_not_found" | "route_not_found" | "method_not_allowed" | "capability_unsupported" | "body_too_large" | "rate_limited" | "insufficient_credit" | "hard_limit_reached" | "entitlement_missing" | "price_unavailable" | "idempotency_conflict" | "upstream_unavailable" | "upstream_error" | "deadline_exceeded" | "service_unavailable" | "internal" | "invalid_token" | "permission_denied" | "not_found" | "conflict" | "provider_key_rejected" | "endpoint_address_refused" | "limit_reached" | "provider_key_not_verified" | "customer_keys_stored" | "sign_in_too_old";
             message: string;
             /** Format: uuid */
             request_id: string;
@@ -364,11 +381,13 @@ export interface components {
             data: components["schemas"]["ModelObject"][];
             object: components["schemas"]["ListObject"];
         };
-        /** @description One model the key may use; `meridian/auto` first when there is something to route among. */
+        /** @description One model the key may use; `bjoo-gateway/auto` first when there is something to route among. */
         ModelObject: {
+            /** @description `true` for a model of a provider this installation added itself; absent otherwise. */
+            added_provider?: boolean;
             id: string;
             object: components["schemas"]["ModelObjectKind"];
-            /** @description The provider, or `meridian` for `meridian/auto`. */
+            /** @description The provider, or `bjoo-gateway` for `bjoo-gateway/auto`. */
             owned_by: string;
         };
         /**
@@ -551,6 +570,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["McpErrorResponse"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+            "5XX": components["responses"]["Error"];
+        };
+    };
+    public_openapi_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public OpenAPI document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             "4XX": components["responses"]["Error"];

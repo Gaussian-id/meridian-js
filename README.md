@@ -9,7 +9,7 @@
 
 The official TypeScript SDK for Gauss Meridian: one API for many AI models, routed by Meridian.
 
-> **Status:** Public preview, v0.4.0. Runtime floor: Node 22 (`engines.node >= 22`), the same floor as supabase-js. The core package has zero runtime dependencies and also runs on Bun, Deno and edge runtimes.
+> **Status:** Public preview, v0.5.0. Runtime floor: Node 22 (`engines.node >= 22`), the same floor as supabase-js. The core package has zero runtime dependencies and also runs on Bun, Deno and edge runtimes.
 
 ## Contents
 
@@ -246,6 +246,7 @@ interface MeridianError {
   requestId?: string // from the envelope or the x-request-id header, when valid
   engineCode?: string // the engine's own code when this SDK does not know it (code is then 'internal')
   retryAfter?: string // the response's Retry-After when valid, trimmed (delta-seconds or an HTTP date)
+  details?: { reason?: string; models?: string[]; organisations?: number; projects?: number } // admin client only: what stands in the way of a change
 }
 ```
 
@@ -253,44 +254,47 @@ interface MeridianError {
 
 ### Error codes
 
-The 32 engine codes and the SDK's two own codes. Status is the HTTP status the engine uses; a code is retryable by the SDK as listed.
+The 35 engine codes and the SDK's two own codes. Status is the HTTP status the engine uses; a code is retryable by the SDK as listed.
 
-| Code                       | Status                | Retryable                                                    |
-| -------------------------- | --------------------- | ------------------------------------------------------------ |
-| `invalid_request`          | 400                   | no                                                           |
-| `capability_unsupported`   | 400                   | no                                                           |
-| `provider_key_rejected`    | 400                   | no                                                           |
-| `endpoint_address_refused` | 400                   | no                                                           |
-| `invalid_api_key`          | 401                   | no                                                           |
-| `key_revoked`              | 401                   | no                                                           |
-| `key_expired`              | 401                   | no                                                           |
-| `invalid_token`            | 401                   | no                                                           |
-| `insufficient_credit`      | 402                   | no                                                           |
-| `project_unavailable`      | 403                   | no                                                           |
-| `organisation_unavailable` | 403                   | no                                                           |
-| `model_not_allowed`        | 403                   | no                                                           |
-| `byok_required`            | 403                   | no                                                           |
-| `project_host_mismatch`    | 403                   | no                                                           |
-| `permission_denied`        | 403                   | no                                                           |
-| `entitlement_missing`      | 403                   | no                                                           |
-| `model_not_found`          | 404                   | no                                                           |
-| `route_not_found`          | 404                   | no                                                           |
-| `not_found`                | 404                   | no                                                           |
-| `method_not_allowed`       | 405                   | no                                                           |
-| `idempotency_conflict`     | 409                   | no                                                           |
-| `conflict`                 | 409                   | no                                                           |
-| `limit_reached`            | 409                   | no                                                           |
-| `body_too_large`           | 413                   | no                                                           |
-| `rate_limited`             | 429                   | yes                                                          |
-| `hard_limit_reached`       | 429                   | no                                                           |
-| `internal`                 | 500                   | no                                                           |
-| `upstream_unavailable`     | 502                   | yes                                                          |
-| `upstream_error`           | 502                   | no                                                           |
-| `service_unavailable`      | 503                   | yes                                                          |
-| `price_unavailable`        | 503                   | no                                                           |
-| `deadline_exceeded`        | 504                   | yes                                                          |
-| `network_error` (SDK)      | the real status, or 0 | yes (a non-envelope reply is retryable only for 429 and 5xx) |
-| `aborted` (SDK)            | 0                     | no                                                           |
+| Code                        | Status                | Retryable                                                    |
+| --------------------------- | --------------------- | ------------------------------------------------------------ |
+| `invalid_request`           | 400                   | no                                                           |
+| `capability_unsupported`    | 400                   | no                                                           |
+| `provider_key_rejected`     | 400                   | no                                                           |
+| `endpoint_address_refused`  | 400                   | no                                                           |
+| `invalid_api_key`           | 401                   | no                                                           |
+| `key_revoked`               | 401                   | no                                                           |
+| `key_expired`               | 401                   | no                                                           |
+| `invalid_token`             | 401                   | no                                                           |
+| `sign_in_too_old`           | 401                   | no                                                           |
+| `insufficient_credit`       | 402                   | no                                                           |
+| `project_unavailable`       | 403                   | no                                                           |
+| `organisation_unavailable`  | 403                   | no                                                           |
+| `model_not_allowed`         | 403                   | no                                                           |
+| `byok_required`             | 403                   | no                                                           |
+| `project_host_mismatch`     | 403                   | no                                                           |
+| `permission_denied`         | 403                   | no                                                           |
+| `entitlement_missing`       | 403                   | no                                                           |
+| `model_not_found`           | 404                   | no                                                           |
+| `route_not_found`           | 404                   | no                                                           |
+| `not_found`                 | 404                   | no                                                           |
+| `method_not_allowed`        | 405                   | no                                                           |
+| `idempotency_conflict`      | 409                   | no                                                           |
+| `conflict`                  | 409                   | no                                                           |
+| `limit_reached`             | 409                   | no                                                           |
+| `provider_key_not_verified` | 409                   | no                                                           |
+| `customer_keys_stored`      | 409                   | no                                                           |
+| `body_too_large`            | 413                   | no                                                           |
+| `rate_limited`              | 429                   | yes                                                          |
+| `hard_limit_reached`        | 429                   | no                                                           |
+| `internal`                  | 500                   | no                                                           |
+| `upstream_unavailable`      | 502                   | yes                                                          |
+| `upstream_error`            | 502                   | no                                                           |
+| `service_unavailable`       | 503                   | yes                                                          |
+| `price_unavailable`         | 503                   | no                                                           |
+| `deadline_exceeded`         | 504                   | yes                                                          |
+| `network_error` (SDK)       | the real status, or 0 | yes (a non-envelope reply is retryable only for 429 and 5xx) |
+| `aborted` (SDK)             | 0                     | no                                                           |
 
 Notes:
 
@@ -410,7 +414,7 @@ const admin = createAdminClient('https://YOUR-MERIDIAN-ADMIN-URL', process.env.M
 const { data: org, error } = await admin.orgs.create({ name: 'Acme', external_reference: 'acme-1' })
 ```
 
-Request and reply shapes are the engine's own (snake_case), typed from `spec/meridian-admin.json`. The 28 operations:
+Request and reply shapes are the engine's own (snake_case), typed from `spec/meridian-admin.json`. The organisation operations:
 
 | Method                                         | What it does                                                                       |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -447,10 +451,46 @@ Request and reply shapes are the engine's own (snake_case), typed from `spec/mer
 
 Every call returns `Result<T>`. A delete or revoke resolves to `{ data: null, error: null }` on success.
 
+### Providers and the catalogue import
+
+For the staff of whoever runs the engine. The integrator key needs the right to manage providers; without it these calls answer `not_found`. Every change names the signed-in person it is made for, `{ id, name }`, which the SDK sends as `x-acting-person-id` and `x-acting-person-name` (the name percent-encoded).
+
+```ts
+const person = { id: user.id, name: user.name }
+const { data: preview } = await admin.catalogueImport.preview(person)
+
+// Imports exactly what was previewed, or answers `conflict` with `error.details.reason`.
+// `ended_to_confirm` is a number when a provider would lose more than a quarter of its models: show it to the person,
+// and send it as `ended` once they agree. Without it the import is refused with the reason `many_ended`.
+const { catalogue_version, fingerprint, ended_to_confirm } = preview!
+const { data, error } = await admin.catalogueImport.run(
+  { catalogue_version, fingerprint, ended: ended_to_confirm },
+  person
+)
+```
+
+| Method                                               | What it does                                                                   |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `providers.list()`                                   | list the engine's providers, shipped and added                                 |
+| `providers.switch(provider, body, person, o?)`       | switch a provider on or off; `{ dryRun: true }` only says what would stop      |
+| `providers.setKey(provider, body, person)`           | test and store a provider's key                                                |
+| `providers.removeKey(provider, person)`              | remove a provider's key                                                        |
+| `providers.add(body, person)`                        | add a provider the engine does not ship                                        |
+| `providers.change(provider, body, person)`           | change an added provider                                                       |
+| `providers.delete(provider, person)`                 | delete an added provider                                                       |
+| `providerModels.get(provider)`                       | what an added provider lists, and what is published of it                      |
+| `providerModels.refresh(provider, person)`           | ask the provider for its list again                                            |
+| `providerModels.publish(provider, body, person, o?)` | publish its full set of models; `{ dryRun: true }` only says what would change |
+| `catalogueImport.status()`                           | the catalogue version, and each provider's last import                         |
+| `catalogueImport.preview(person)`                    | read the live lists and say what an import would change                        |
+| `catalogueImport.run(expected, person)`              | import what was previewed                                                      |
+
+A `run` that ends in `network_error` may still have happened: the SDK does not send it again. Preview again to see what is left. Give these calls a `timeout` of 30 seconds or more, because the engine reads the lists while you wait.
+
 - **Retries.** Reads and deletes are retried like any call. Writes (`POST`, `PUT`, `PATCH`) are retried only after `rate_limited`, which means the engine did not run them. `orgs.create` is also retried normally when it has a non-blank `external_reference`, by which the engine replays it.
 - **Refused ids.** A resource id that is empty, `.` or `..` (also after one percent-decode), or an organisation id that reads as `by-reference`, is refused as a configuration error and nothing is sent.
 - **Issued-key redaction.** `keys.create` returns the new `api_key` once, so store it. Inspection and logging hide it: `util.inspect`, `console.log` (Node, Bun) and Deno's console show `'[redacted]'`. It is still a plain field, so `JSON.stringify`, `%j` (`console.log('%j', data)`, `util.format`), a spread (`{ ...data }`, which drops the redaction) and JSON loggers such as pino or winston carry the key, on purpose (it has to reach your store). Keep the result out of logs.
-- **No prices.** The client wraps the engine's integrator-key operations except the two supplier-catalogue price operations (`GET /v1/catalogue` and `GET /v1/catalogue/{version}`), so there are no `catalogue` methods. Every reply also loses any `cost`, `price`, `per_million`, `recovery_rate` or `write_off_rate` field, in the types and in the data; `rate_limit_*` fields stay (D-27). A billing service reads supplier prices from the engine's admin API directly.
+- **No prices.** The client wraps the engine's integrator-key operations except the two supplier-catalogue price operations (`GET /v1/catalogue` and `GET /v1/catalogue/{version}`), so there are no `catalogue` methods. Every reply but those of `providers`, `providerModels` and `catalogueImport` also loses any `cost`, `price`, `per_million`, `recovery_rate` or `write_off_rate` field, in the types and in the data; `rate_limit_*` fields stay (D-27). A billing service reads supplier prices from the engine's admin API directly.
 
 ## Retries, timeouts and idempotency
 
